@@ -13,12 +13,13 @@
   --muted: #696475;
   --line: #e8e5ee;
   --empty: #eeecf3;
-  --a: #f2ae49;
-  --on-a: #3a2502;
-  --b: #6b69cf;
+  /* Pill colors: a = You, b = Partner */
+  --a: #116570;
+  --on-a: #ffffff;
+  --b: #20619e;
   --on-b: #ffffff;
-  --a-soft: #fdf3e1;
-  --b-soft: #eeeefb;
+  --a-soft: #e4f1f2;
+  --b-soft: #e6eff9;
   --danger: #b3364a;
 }
 :root[data-theme='dark'] {
@@ -29,11 +30,13 @@
   --muted: #a5a0b3;
   --line: #33313f;
   --empty: #31303d;
-  --a: #eeb05a;
-  --b: #8d8bea;
-  --on-b: #14132b;
-  --a-soft: #352b1d;
-  --b-soft: #29294a;
+  /* The same two colors, lifted so they show up on a dark screen */
+  --a: #45b5b0;
+  --on-a: #0b2227;
+  --b: #72a6f0;
+  --on-b: #0d1f33;
+  --a-soft: #1d3638;
+  --b-soft: #22324a;
   --danger: #ff93a2;
 }
 
@@ -119,7 +122,7 @@ h1 span { display: block; font-size: 17px; font-weight: 450; letter-spacing: 0; 
 .week { display: grid; grid-template-columns: repeat(7, 1fr); }
 .week li { display: grid; justify-items: center; gap: 5px; font-size: 13px; color: var(--muted); position: relative; }
 .week i { width: min(34px, 82%); height: 14px; border-radius: 7px; background: var(--empty); }
-.week .done i { background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%); }
+.week .done i { background: linear-gradient(90deg, var(--a) calc(50% - 1px), var(--card) 0 calc(50% + 1px), var(--b) 0); }
 
 /* Habits: each one is a capsule, half yours and half theirs */
 .columns { display: grid; grid-template-columns: 58px 58px; justify-content: end; margin-top: 6px; }
@@ -137,6 +140,7 @@ h1 span { display: block; font-size: 17px; font-weight: 450; letter-spacing: 0; 
 .half svg { stroke-width: 2.6; }
 .tapped .half:first-child.on svg path { stroke-dasharray: 24; animation: draw .3s ease-out; }
 .both .half { transform: none; }
+.both .half:first-child { box-shadow: 2px 0 var(--card); z-index: 1; }
 .both .half:first-child { border-radius: 19px 0 0 19px; }
 .both .half:last-child { border-radius: 0 19px 19px 0; }
 .celebrate .capsule { animation: pop .5s .15s ease-out; }

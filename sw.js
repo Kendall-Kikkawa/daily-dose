@@ -1,7 +1,7 @@
 // Keeps the app opening without a connection. Always tries for the newest
 // version first and only falls back to the saved copy when offline.
 const PREFIX = 'daily-dose-';
-const CACHE = `${PREFIX}v2`;
+const CACHE = `${PREFIX}v3`;
 const FILES = [
   './', 'styles.css', 'app.js', 'config.js', 'logic.js', 'sample-data.js', 'weather.js',
   'manifest.webmanifest', 'fonts/figtree.woff2', 'icons/icon-180.png', 'icons/icon-192.png',
