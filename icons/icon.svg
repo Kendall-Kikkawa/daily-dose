@@ -2,7 +2,7 @@
   <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#f6fafb"/><stop offset="1" stop-color="#dcebef"/></linearGradient></defs>
   <path fill="url(#g)" d="M0 0h512v512H0z"/>
   <g transform="rotate(-40 256 256)">
-    <path fill="#116570" d="M248 180v152h-68a76 76 0 0 1 0-152z"/>
+    <path fill="#1995a6" d="M248 180v152h-68a76 76 0 0 1 0-152z"/>
     <path fill="#20619e" d="M264 180v152h68a76 76 0 0 0 0-152z"/>
   </g>
 </svg>

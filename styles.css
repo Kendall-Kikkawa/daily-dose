@@ -14,7 +14,7 @@
   --line: #e8e5ee;
   --empty: #eeecf3;
   /* Pill colors: a = You, b = Partner */
-  --a: #116570;
+  --a: #1995a6;
   --on-a: #ffffff;
   --b: #20619e;
   --on-b: #ffffff;
@@ -30,9 +30,9 @@
   --muted: #a5a0b3;
   --line: #33313f;
   --empty: #31303d;
-  /* The same two colors, lifted so they show up on a dark screen */
-  --a: #45b5b0;
-  --on-a: #0b2227;
+  /* Partner's blue is lifted here so it shows up on a dark screen */
+  --a: #1995a6;
+  --on-a: #04262b;
   --b: #72a6f0;
   --on-b: #0d1f33;
   --a-soft: #1d3638;
@@ -195,7 +195,7 @@ dd { font-variant-numeric: tabular-nums; font-weight: 550; }
 .demo { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; border-radius: 28px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 8px 28px rgb(20 16 40 / .2); font-size: 15px; white-space: nowrap; }
 .demo > span { color: var(--muted); margin-right: 8px; }
 .demo button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; color: var(--muted); }
-.demo .a[aria-pressed='true'] { background: var(--a); color: var(--on-a); }
+.demo .a[aria-pressed='true'] { background: var(--a); color: #04262b; }
 .demo .b[aria-pressed='true'] { background: var(--b); color: var(--on-b); }
 
 .sheet { width: 100%; max-width: 520px; max-height: 86vh; max-height: 86dvh; margin: auto auto 0; padding: 12px 18px calc(22px + env(safe-area-inset-bottom)); border: 0; border-radius: 28px 28px 0 0; background: var(--card); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
