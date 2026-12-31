@@ -1,11 +1,14 @@
-import { LABELS, HABITS, TIME_ZONES, WEEK_STARTS_ON, TEMPERATURE_UNIT, QUESTIONS, CITIES } from './config.js';
+import { SUPABASE, LABELS, HABITS, TIME_ZONES, WEEK_STARTS_ON, TEMPERATURE_UNIT, QUESTIONS, CITIES } from './config.js';
 import {
   dateIn, addDays, dayNumber, formatDay, formatMinutes, offsetMinutes, bothShowedUp, streak, weekTotal, talkedOn,
 } from './logic.js';
 import { emptyDay, sampleState, sampleVisit, sampleSleep } from './sample-data.js';
+import { createLive } from './live.js';
 import { describe, fetchWeather, isFresh, isUsable } from './weather.js';
 
-const STORE = 'daily-dose:v1';
+const DEMO_STORE = 'daily-dose:v1';
+const LIVE_STORE = 'daily-dose:live:v1';
+const CAN_SYNC = Boolean(SUPABASE.url && SUPABASE.publishableKey);
 const MIN_HABITS = 3;
 const MAX_HABITS = 5;
 const RECENT_CALLS = 3;
@@ -21,7 +24,10 @@ const esc = (text) => String(text).replace(/[&<>"']/g, (c) => escapeMap[c]);
 // ---------- State ----------
 
 let state;
-let me = 'a'; // whose phone the demo is showing
+let live = null; // the connection to the other phone, or nothing in the demo
+let syncStatus = 'ok';
+let editing = false; // changing an answer that's already saved
+let me = 'a'; // whose phone this is
 let day; // the date on screen
 let lookingBack = false; // finishing yesterday while the other person is still on it
 let showAllCalls = false;
@@ -52,13 +58,13 @@ function visitFromPartner() {
 
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify(state));
+    localStorage.setItem(live ? LIVE_STORE : DEMO_STORE, JSON.stringify(state));
   } catch { /* Private browsing: the app still works, it just won't remember. */ }
 }
 
-function load() {
+function loadDemo() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE));
+    const saved = JSON.parse(localStorage.getItem(DEMO_STORE));
     if (saved?.version === 1) return saved;
   } catch { /* Fall through to fresh sample data. */ }
   // Start on a day that has begun for both people.
@@ -160,6 +166,7 @@ const placeKey = (person) => String(placeOf(person));
 let retryAfter = 0;
 
 async function refreshWeather({ now = false } = {}) {
+  if (!$('#clocks')) return;
   if (!now && Date.now() < retryAfter) return;
   const places = new Map(['a', 'b'].map((p) => [placeKey(p), placeOf(p)]));
   const readings = Object.fromEntries([...places.keys()].map((k) => [k, state.weather?.[k]]).filter(([, w]) => w));
@@ -240,23 +247,29 @@ function questionView(reveal = false) {
   const r = record();
   const mine = r[me].answer;
   const theirs = r[them()].answer;
+  const theirsIsIn = theirs || r[them()].answered;
   const head = `<header><div><p>Question of the day</p><h2 class="question">${esc(questionFor(day))}</h2></div></header>`;
   const answer = (person, text) => `<div class="answer ${person}">${tag(person)}<p>${esc(text)}</p></div>`;
   if (mine && theirs) {
     return `${head}<div class="answers ${reveal ? 'reveal' : ''}">${answer(me, mine)}${answer(them(), theirs)}</div>`;
   }
-  if (mine) {
+  if (mine && theirsIsIn) {
+    return `${head}<div class="answers">${answer(me, mine)}
+        <div class="answer sealed">${tag(them())}<p>${syncStatus === 'ok' ? 'They’ve answered too. Opening it now.' : 'They’ve answered too. It’ll open once you’re back online.'}</p></div></div>`;
+  }
+  if (mine && !editing) {
     // The other person's words are never put on the page before both answers are in.
     return `${head}<div class="answers">${answer(me, mine)}
         <div class="answer sealed">${tag(them())}<p>Not answered yet. You’ll both see it once they do.</p></div></div>
       <button class="link" data-do="edit-answer">Edit my answer</button>`;
   }
   return `${head}
-    <p class="hint">${theirs ? `${esc(LABELS.them)} has answered. Add yours to open both.` : 'Neither answer shows until you’ve both written one.'}</p>
+    <p class="hint">${theirsIsIn ? `${esc(LABELS.them)} has answered. Add yours to open both.` : 'Neither answer shows until you’ve both written one.'}</p>
     <form data-form="answer">
       <label class="sr" for="answer">Your answer</label>
       <textarea id="answer" rows="3" maxlength="600" placeholder="Write whatever comes to mind">${esc(drafts[me + day] || '')}</textarea>
-      <button class="primary" type="submit">Share my answer</button>
+      <div class="row"><button class="primary" type="submit">Share my answer</button>
+      ${editing ? '<button type="button" class="link" data-do="keep-answer">Keep as is</button>' : ''}</div>
     </form>`;
 }
 
@@ -268,6 +281,10 @@ function sleepLevel(score) {
 }
 
 function sleepView() {
+  if (live) {
+    return `<header><div><h2>Last night’s sleep</h2><p>Oura is up next. Your real scores will show up here.</p></div></header>
+      <div class="sleep">${[me, them()].map((p) => `<div class="sleeper ${p}">${tag(p)}<div class="ring empty"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/></svg><span>Not yet</span></div></div>`).join('')}</div>`;
+  }
   const minutes = (seconds) => formatMinutes(Math.round(seconds / 60));
   const one = (person) => {
     const s = sampleSleep(person, day);
@@ -301,17 +318,33 @@ function callsView() {
       ${calls.length > RECENT_CALLS ? `<button class="link" data-do="all-calls">${showAllCalls ? 'Show fewer' : `Show all ${calls.length}`}</button>` : ''}</div>`;
 }
 
-const SECTIONS = { now: nowView, clocks: clocksView, note: dayNote, streak: streakView, habits: habitsView, question: questionView, sleep: sleepView, calls: callsView };
+function syncView() {
+  if (!live || syncStatus === 'ok') return '';
+  if (live.pending()) return '<p class="note">Saved on this phone. It’ll sync when you’re back online.</p>';
+  return '<p class="note">You’re offline, so this may be a little behind.</p>';
+}
 
-const paint = (...names) => names.forEach((name) => { $(`#${name}`).innerHTML = SECTIONS[name](); });
+const SECTIONS = { sync: syncView, now: nowView, clocks: clocksView, note: dayNote, streak: streakView, habits: habitsView, question: questionView, sleep: sleepView, calls: callsView };
+
+const painted = {}; // what each section last drew
+
+const paint = (...names) => names.forEach((name) => {
+  painted[name] = SECTIONS[name]();
+  $(`#${name}`).innerHTML = painted[name];
+});
+
+// Leaves a section alone when nothing in it changed, so taps and animations aren't cut short.
+const repaint = (...names) => paint(...names.filter((name) => SECTIONS[name]() !== painted[name]));
 
 function render() {
   pickDay();
-  visitFromPartner();
+  editing = false;
+  if (!live) visitFromPartner();
   app.innerHTML = `
     <header class="top"><div><p class="app-name">Daily Dose</p><h1>${formatDay(day, { weekday: 'long' })}<span>${formatDay(day, { month: 'long', day: 'numeric' })}<b id="now"></b></span></h1></div>
       <button class="icon-button" data-do="settings" aria-label="Settings">${ICONS.settings}</button></header>
-    ${me === 'b' ? '<p class="note">You’re seeing your partner’s phone. “You” is them here.</p>' : ''}
+    ${!live && me === 'b' ? '<p class="note">You’re seeing your partner’s phone. “You” is them here.</p>' : ''}
+    <div id="sync"></div>
     <section id="clocks" class="clocks" aria-label="Local times"></section>
     <div id="note"></div>
     <section id="streak" class="card streak"></section>
@@ -321,7 +354,8 @@ function render() {
     <section id="calls" class="card"></section>
     <p class="credit">Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>`;
   paint(...Object.keys(SECTIONS));
-  demo.innerHTML = `<span>Demo as</span>${['a', 'b'].map((p) => `<button data-do="view-as" data-person="${p}" class="${p}" aria-pressed="${p === me}">${esc(p === 'a' ? LABELS.me : LABELS.them)}</button>`).join('')}`;
+  demo.hidden = Boolean(live);
+  if (!live) demo.innerHTML = `<span>Demo as</span>${['a', 'b'].map((p) => `<button data-do="view-as" data-person="${p}" class="${p}" aria-pressed="${p === me}">${esc(p === 'a' ? LABELS.me : LABELS.them)}</button>`).join('')}`;
   save();
 }
 
@@ -349,9 +383,12 @@ function settingsSheet() {
     <ul class="menu">
       ${[me, them()].map((p) => `<li><button data-do="zone" data-person="${p}"><span>${p === me ? 'Your city' : `${esc(LABELS.them)}’s city`}</span><span>${esc(zoneOf(p).city)}</span></button></li>`).join('')}
       <li><button data-do="edit-habits"><span>Daily habits</span><span>${habits().length}</span></button></li>
-      <li><button data-do="reset" class="danger"><span>Start over with sample data</span></button></li>
+      ${live ? `<li><button data-do="password"><span>Change password</span></button></li>
+      <li><button data-do="sign-out" class="danger"><span>Sign out</span></button></li>`
+    : `${CAN_SYNC ? '<li><button data-do="leave-demo"><span>Sign in and sync</span></button></li>' : ''}
+      <li><button data-do="reset" class="danger"><span>Start over with sample data</span></button></li>`}
     </ul>
-    <p class="hint">Everything you enter stays on this phone for now. Your two cities are used to look up the weather.</p>`);
+    <p class="hint">${live ? 'Only your two accounts can see what you add here.' : 'Everything you enter stays on this phone for now.'} Your two cities are used to look up the weather.</p>`);
 }
 
 const allZones = (() => {
@@ -413,7 +450,19 @@ function callSheet(id) {
     ${call ? `<button type="button" class="link danger" data-do="delete-call" data-id="${esc(id)}">Delete call</button>` : ''}</form>`);
 }
 
+function passwordSheet() {
+  openSheet('Change password', `<form data-form="password">
+    <label for="new-password">New password</label>
+    <input id="new-password" type="password" minlength="8" required autocomplete="new-password">
+    <p class="hint">At least 8 characters.</p>
+    <p class="error" id="password-error" role="alert"></p>
+    <button class="primary wide" type="submit">Save password</button></form>`);
+}
+
 // ---------- Actions ----------
+
+// Passes a change on to the other phone. In the demo there's nobody to tell.
+const share = (fn, args) => live?.send(fn, args);
 
 function toggleHabit(button) {
   const { id } = button.dataset;
@@ -430,6 +479,8 @@ function toggleHabit(button) {
   button.classList.toggle('both', both);
   button.classList.toggle('celebrate', both);
   $('#habit-count').textContent = habitCount();
+  painted.habits = habitsView();
+  share('set_check', { p_day: day, p_habit: id, p_done: s.mine });
   if (both) announce(`You both did it: ${habit.name}`);
   paint('streak');
   save();
@@ -448,6 +499,7 @@ const ACTIONS = {
   zone: (el) => zoneSheet(el.dataset.person),
   'set-zone': ({ dataset }) => {
     state.zones = { a: zoneOf('a'), b: zoneOf('b'), [dataset.person]: { city: dataset.city, zone: dataset.zone } };
+    share('set_city', { p_side: dataset.person, p_city: dataset.city, p_zone: dataset.zone });
     render();
     sheet.close();
     refreshWeather({ now: true });
@@ -464,6 +516,7 @@ const ACTIONS = {
   minutes: (el) => { $('#call-minutes').value = el.dataset.minutes; },
   'delete-call': (el) => {
     state.calls = state.calls.filter((c) => c.id !== el.dataset.id);
+    share('delete_call', { p_id: el.dataset.id });
     save();
     paint('calls');
     sheet.close();
@@ -471,11 +524,28 @@ const ACTIONS = {
   'all-calls': () => { showAllCalls = !showAllCalls; paint('calls'); $('[data-do="all-calls"]').focus({ preventScroll: true }); },
   'edit-answer': () => {
     drafts[me + day] = record()[me].answer;
-    record()[me].answer = '';
-    save();
-    paint('question', 'streak');
+    editing = true; // the saved answer stays put until a new one replaces it
+    paint('question');
     $('#answer').focus();
   },
+  'keep-answer': () => {
+    editing = false;
+    delete drafts[me + day];
+    paint('question');
+  },
+  password: passwordSheet,
+  'sign-out': async (el) => {
+    if (live.pending() && !el.dataset.sure) {
+      el.dataset.sure = 'yes';
+      el.firstElementChild.textContent = 'Some changes haven’t synced yet. Tap again to sign out anyway';
+      return;
+    }
+    sheet.close();
+    await live.signOut();
+  },
+  'try-demo': startDemo,
+  'unlinked-sign-out': () => live.signOut(),
+  'leave-demo': () => window.location.reload(),
   reset: (el) => {
     if (!el.dataset.sure) {
       el.dataset.sure = 'yes';
@@ -483,9 +553,9 @@ const ACTIONS = {
       return;
     }
     const { theme } = state;
-    try { localStorage.removeItem(STORE); } catch { /* nothing saved */ }
+    try { localStorage.removeItem(DEMO_STORE); } catch { /* nothing saved */ }
     Object.keys(drafts).forEach((k) => delete drafts[k]);
-    state = { ...load(), theme };
+    state = { ...loadDemo(), theme };
     render();
     sheet.close();
     refreshWeather({ now: true });
@@ -499,9 +569,11 @@ const FORMS = {
     if (!text) { $('#answer').focus(); return; }
     record()[me].answer = text;
     delete drafts[me + day];
+    editing = false;
     save();
-    paint('streak');
-    $('#question').innerHTML = questionView(true);
+    paint('streak', 'question');
+    if (record()[them()].answer) $('#question').innerHTML = questionView(true);
+    share('save_answer', { p_day: day, p_body: text });
     announce(record()[them()].answer ? 'Both answers are open.' : `Answer saved. Waiting for ${LABELS.them}.`);
   },
   habits: (form) => {
@@ -509,6 +581,7 @@ const FORMS = {
     const empty = fields.find((f) => !f.value.trim());
     if (empty) { empty.focus(); return; }
     state.habits = fields.map((f) => ({ id: f.dataset.id, name: f.value.trim() }));
+    share('save_habits', { p_habits: state.habits });
     save();
     paint('habits');
     sheet.close();
@@ -516,15 +589,34 @@ const FORMS = {
   call: (form) => {
     const { id } = form.dataset;
     const call = {
-      id: id || `c${Date.now()}`,
+      id: id || `c${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       date: $('#call-date').value,
       minutes: Number($('#call-minutes').value),
       note: $('#call-note').value.trim(),
     };
     state.calls = [call, ...state.calls.filter((c) => c.id !== id)];
+    share('save_call', { p_id: call.id, p_day: call.date, p_minutes: call.minutes, p_note: call.note });
     save();
     paint('calls');
     sheet.close();
+  },
+  'sign-in': async (form) => {
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    $('#sign-in-error').textContent = '';
+    const { error } = await live.signIn($('#email').value.trim(), $('#password').value);
+    if (!error) return; // the sign-in itself moves us on
+    button.disabled = false;
+    $('#sign-in-error').textContent = error.status === 400
+      ? 'That email and password don’t match. Try again?' : 'Couldn’t reach Daily Dose. Check your connection and try again.';
+  },
+  password: async (form) => {
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    const { error } = await live.setPassword($('#new-password').value);
+    if (!error) { sheet.close(); announce('Password changed'); return; }
+    button.disabled = false;
+    $('#password-error').textContent = error.status ? error.message : 'Couldn’t save that. Check your connection and try again.';
   },
 };
 
@@ -564,6 +656,7 @@ function applyTheme() {
 }
 
 function tick() {
+  if (!$('#clocks')) return;
   const shown = day;
   const typing = document.activeElement?.id === 'answer' || sheet.open;
   if (!typing) {
@@ -575,16 +668,115 @@ function tick() {
 }
 
 function scheduleTick() {
-  setTimeout(() => { tick(); if (!document.hidden) refreshWeather(); scheduleTick(); }, 60000 - (Date.now() % 60000) + 50);
+  setTimeout(() => { tick(); if (!document.hidden) { refreshWeather(); live?.sync(); } scheduleTick(); }, 60000 - (Date.now() % 60000) + 50);
 }
 
-state = load();
-applyTheme();
+// ---------- Syncing ----------
+
+const message = (body) => {
+  demo.hidden = true;
+  app.innerHTML = `<div class="welcome"><img src="icons/icon-192.png" alt="" width="72" height="72"><h1>Daily Dose</h1>${body}</div>`;
+};
+
+function showSignIn() {
+  if (sheet.open) sheet.close();
+  message(`<form data-form="sign-in">
+      <label for="email">Email</label>
+      <input id="email" type="email" required autocomplete="username" autocapitalize="none">
+      <label for="password">Password</label>
+      <input id="password" type="password" required autocomplete="current-password">
+      <p class="error" id="sign-in-error" role="alert"></p>
+      <button class="primary wide" type="submit">Sign in</button>
+    </form>
+    <button class="link" data-do="try-demo">Look around with sample data</button>`);
+}
+
+// Brings in what the other phone (or the server) knows.
+function takeIn(data) {
+  const first = !$('#clocks');
+  const bothDone = () => (first ? [] : habits().filter((h) => { const s = habitState(h.id); return s.mine && s.theirs; }).map((h) => h.id));
+  const open = () => !first && Boolean(record()[me].answer && record()[them()].answer);
+  const doneBefore = bothDone();
+  const openBefore = open();
+  const oldCities = JSON.stringify(state.zones);
+
+  Object.assign(state, data);
+  me = data.me;
+  syncStatus = 'ok';
+  save();
+
+  const typing = document.activeElement?.id === 'answer';
+  const shown = day;
+  if (!typing && !sheet.open) pickDay();
+  if (first || day !== shown) { render(); refreshWeather({ now: first }); return; }
+
+  repaint(...Object.keys(SECTIONS).filter((name) => name !== 'clocks' && !(name === 'question' && typing && !open())));
+  paintClocks();
+  if (open() && !openBefore) {
+    $('#question').innerHTML = questionView(true);
+    announce('Both answers are open.');
+  }
+  bothDone().filter((id) => !doneBefore.includes(id)).forEach((id) => {
+    $(`.habit[data-id="${CSS.escape(id)}"]`).classList.add('celebrate');
+    announce(`You both did it: ${habits().find((h) => h.id === id).name}`);
+  });
+  if (oldCities !== JSON.stringify(state.zones)) refreshWeather({ now: true });
+}
+
+function startDemo() {
+  live = null;
+  me = 'a';
+  state = loadDemo();
+  applyTheme();
+  render();
+  refreshWeather();
+}
+
+async function startLive() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(LIVE_STORE)); } catch { /* fetched fresh below */ }
+  state = saved?.me ? saved : { days: {}, calls: [] };
+  applyTheme();
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'vendor/supabase.js';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  });
+  const mine = createLive(SUPABASE, {
+    onData: (data) => { if (live) takeIn(data); },
+    onSignedIn: () => { if (live && !$('#clocks')) message('<p class="hint">Getting your day…</p>'); },
+    onSignedOut: () => {
+      if (!live) return;
+      try { localStorage.removeItem(LIVE_STORE); } catch { /* nothing saved */ }
+      state = { days: {}, calls: [], theme: state.theme };
+      showSignIn();
+    },
+    onStatus: (status) => {
+      if (!live) return;
+      syncStatus = status;
+      if (status === 'unlinked') {
+        message('<p class="hint">This account isn’t linked yet. Run <b>link-accounts.sql</b> in Supabase, then open the app again.</p><button class="link" data-do="unlinked-sign-out">Sign out</button>');
+      } else if ($('#clocks')) repaint('sync');
+      else if (status !== 'ok') message('<p class="hint">Can’t reach Daily Dose right now. It’ll keep trying.</p>');
+    },
+  });
+  live = mine;
+  if (saved?.me) { // show the last known day straight away, even offline
+    me = saved.me;
+    render();
+    refreshWeather();
+  }
+}
+
+if (CAN_SYNC) startLive().catch(() => message('<p class="hint">Something didn’t load. Close the app and open it again.</p>'));
+else startDemo();
+
 darkQuery.addEventListener('change', applyTheme);
-render();
-refreshWeather();
 scheduleTick();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); refreshWeather(); } });
+window.addEventListener('online', () => live?.sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); refreshWeather(); live?.sync(); } });
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhone show pressed states
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

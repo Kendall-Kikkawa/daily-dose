@@ -3,7 +3,12 @@
 
 export const LABELS = { me: 'You', them: 'Partner' };
 
-// 3 to 5 shared habits.
+// Turns on real syncing. Both values come from Supabase: Project Settings > API Keys.
+// They are safe to share publicly. The secret key is not, so never put that one here.
+// While these are empty, the app runs on sample data.
+export const SUPABASE = { url: '', publishableKey: '' };
+
+// 3 to 5 shared habits. Once syncing is on, edit habits in the app instead.
 export const HABITS = [
   'Move a little',
   'Get outside',

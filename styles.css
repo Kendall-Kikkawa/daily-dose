@@ -69,7 +69,13 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   display: grid;
   gap: 14px;
 }
-#note:empty { display: none; }
+#note:empty, #sync:empty, [hidden] { display: none !important; }
+.welcome { display: grid; justify-items: center; gap: 6px; padding-top: 12vh; text-align: center; }
+.welcome img { border-radius: 17px; margin-bottom: 10px; }
+.welcome form { width: 100%; text-align: left; margin-top: 12px; }
+.error { color: var(--danger); font-size: 15px; margin-top: 10px; }
+.error:empty { display: none; }
+form > label:not(.sr) { display: block; font-size: 15px; font-weight: 600; margin: 14px 0 6px; }
 
 .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 4px; }
 .app-name { color: var(--muted); font-size: 15px; font-weight: 550; }
@@ -174,6 +180,7 @@ textarea { display: block; resize: none; margin-bottom: 12px; }
 .a .ring .value { stroke: var(--a); }
 .b .ring .value { stroke: var(--b); }
 .ring strong { font-size: 38px; font-weight: 550; line-height: 1; letter-spacing: -.03em; }
+.ring.empty span { margin: 0; }
 .ring span { font-size: 14px; color: var(--muted); margin-top: 4px; }
 .sleeper dl { width: 100%; font-size: 15px; }
 .sleeper dl div { display: flex; justify-content: space-between; padding: 3px 0; }
@@ -203,7 +210,7 @@ dd { font-variant-numeric: tabular-nums; font-weight: 550; }
 .sheet::backdrop { background: rgb(15 12 28 / .45); }
 .sheet > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .sheet h2 { font-size: 22px; }
-.sheet form > label, legend { display: block; font-size: 15px; font-weight: 600; margin: 14px 0 6px; padding: 0; }
+legend { display: block; font-size: 15px; font-weight: 600; margin: 14px 0 6px; padding: 0; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .menu { margin-top: 10px; }
 .menu li + li { border-top: 1px solid var(--line); }
