@@ -42,7 +42,7 @@ export function offsetMinutes(zone, now = new Date()) {
 
 // Showing up means one habit checked or the question answered. Small counts.
 export const showedUp = (record, person) =>
-  Boolean(record?.[person] && (record[person].done.length || record[person].answer));
+  Boolean(record?.[person] && (record[person].done.length || record[person].answer || record[person].answered));
 
 export const bothShowedUp = (record) => showedUp(record, 'a') && showedUp(record, 'b');
 
