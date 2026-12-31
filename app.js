@@ -151,13 +151,18 @@ function paintClocks() {
 const placeKey = (person) => String(placeOf(person));
 
 // Quietly keeps the weather current. If it can't, the clocks still work.
-async function refreshWeather() {
+let retryAfter = 0;
+
+async function refreshWeather({ now = false } = {}) {
+  if (!now && Date.now() < retryAfter) return;
   const places = new Map(['a', 'b'].map((p) => [placeKey(p), placeOf(p)]));
   const readings = Object.fromEntries([...places.keys()].map((k) => [k, state.weather?.[k]]).filter(([, w]) => w));
   const due = [...places].filter(([key, place]) => place && !isFresh(readings[key]));
   if (!due.length) return;
   const results = await Promise.allSettled(due.map(([, place]) => fetchWeather(place, TEMPERATURE_UNIT)));
   const fetched = results.flatMap((r, i) => (r.status === 'fulfilled' ? [[due[i][0], r.value]] : []));
+  // After a refusal, give the service a rest before asking again.
+  retryAfter = fetched.length < due.length ? Date.now() + 10 * 60000 : 0;
   if (!fetched.length) return;
   state.weather = { ...readings, ...state.weather, ...Object.fromEntries(fetched) };
   save();
@@ -439,7 +444,7 @@ const ACTIONS = {
     state.zones = { a: zoneOf('a'), b: zoneOf('b'), [dataset.person]: { city: dataset.city, zone: dataset.zone } };
     render();
     sheet.close();
-    refreshWeather();
+    refreshWeather({ now: true });
   },
   'edit-habits': habitsSheet,
   'add-habit': () => {
@@ -477,7 +482,7 @@ const ACTIONS = {
     state = { ...load(), theme };
     render();
     sheet.close();
-    refreshWeather();
+    refreshWeather({ now: true });
   },
   close: () => sheet.close(),
 };
