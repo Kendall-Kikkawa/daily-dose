@@ -1,8 +1,9 @@
-import { LABELS, HABITS, TIME_ZONES, WEEK_STARTS_ON, QUESTIONS, CITIES } from './config.js';
+import { LABELS, HABITS, TIME_ZONES, WEEK_STARTS_ON, TEMPERATURE_UNIT, QUESTIONS, CITIES } from './config.js';
 import {
   dateIn, addDays, dayNumber, formatDay, formatMinutes, offsetMinutes, bothShowedUp, streak, weekTotal, talkedOn,
 } from './logic.js';
 import { emptyDay, sampleState, sampleVisit, sampleSleep } from './sample-data.js';
+import { describe, fetchWeather, isFresh, isUsable } from './weather.js';
 
 const STORE = 'daily-dose:v1';
 const MIN_HABITS = 3;
@@ -28,6 +29,10 @@ const drafts = {}; // half-written answers, so nothing gets lost mid-thought
 
 const them = () => (me === 'a' ? 'b' : 'a');
 const zoneOf = (person) => state.zones?.[person] || TIME_ZONES[person];
+const placeOf = (person) => {
+  const { city, zone } = zoneOf(person);
+  return CITIES.find((c) => c[0] === city && c[1] === zone)?.[2];
+};
 const todayFor = (person) => dateIn(zoneOf(person).zone);
 const habits = () => state.habits || HABITS.map((name, i) => ({ id: `h${i + 1}`, name }));
 const questionFor = (date) => QUESTIONS[dayNumber(date) % QUESTIONS.length];
@@ -78,6 +83,12 @@ const ICONS = {
   close: icon('<path d="m6 6 12 12M18 6 6 18"/>'),
   phone: icon('<path d="M6 4h3l1.5 4.5L8.5 10a12 12 0 0 0 5.5 5.5l1.5-2L20 15v3a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2Z"/>'),
   sun: icon('<circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  partly: icon('<path d="M9 4v1.5M4 9h1.5M5.5 5.5l1 1M12.5 5.5l-1 1M6.2 11.5A3.2 3.2 0 1 1 11.8 9M9.5 19h8a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.5 1.2A3 3 0 0 0 9.5 19Z"/>'),
+  cloud: icon('<path d="M7.5 18.5h9.5a4 4 0 0 0 .4-8A6 6 0 0 0 6 11.7a3.5 3.5 0 0 0 1.5 6.8Z"/>'),
+  fog: icon('<path d="M4 8h12M8 12h12M4 16h12"/>'),
+  rain: icon('<path d="M7.5 14.5H17a3.7 3.7 0 0 0 .4-7.3A6 6 0 0 0 6 8.2a3.2 3.2 0 0 0 1.5 6.3ZM8.5 18l-.8 2M12.5 18l-.8 2M16.5 18l-.8 2"/>'),
+  snow: icon('<path d="M12 4v16M5 8l14 8M19 8 5 16"/>'),
+  storm: icon('<path d="M7.5 14.5H17a3.7 3.7 0 0 0 .4-7.3A6 6 0 0 0 6 8.2a3.2 3.2 0 0 0 1.5 6.3ZM12.5 14l-2 3.5h3l-2 3.5"/>'),
   moon: icon('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/>'),
 };
 
@@ -99,7 +110,7 @@ function sky(hour) {
 
 function gapText() {
   const gap = offsetMinutes(zoneOf(them()).zone) - offsetMinutes(zoneOf(me).zone);
-  if (!gap) return 'Same time';
+  if (!gap) return '';
   return `${formatMinutes(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`;
 }
 
@@ -111,17 +122,47 @@ function clockView(person) {
   const time = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(now);
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(now));
   const phase = sky(hour);
-  const detail = person === me ? formatDay(todayFor(person), { weekday: 'long' }) : gapText();
-  return `<button class="clock ${phase}" data-do="zone" data-person="${person}"
-      aria-label="${esc(`${label(person)}: ${time} in ${city}. Change time zone`)}">
-    <span class="clock-who">${esc(label(person))}${phase === 'night' || phase === 'dusk' ? ICONS.moon : ICONS.sun}</span>
+  const reading = state.weather?.[placeKey(person)];
+  const weather = isUsable(reading) ? { ...reading, ...describe(reading.code) } : null;
+  const light = weather ? weather.light : phase === 'dawn' || phase === 'day';
+  const plainSky = !weather || weather.icon === 'clear' || (weather.icon === 'partly' && !light);
+  const skyIcon = plainSky ? ICONS[light ? 'sun' : 'moon'] : ICONS[weather.icon];
+  const grey = weather && !['clear', 'partly'].includes(weather.icon);
+  const gap = person === me ? '' : gapText();
+  return `<button class="clock ${phase} ${grey ? 'grey' : ''}" data-do="zone" data-person="${person}"
+      aria-label="${esc(`${label(person)}: ${time} in ${city}. ${weather ? `${weather.temp} degrees, ${weather.text}. ` : ''}${gap ? `${gap}. ` : ''}Change city`)}">
+    <span class="clock-who">${esc(label(person))}${skyIcon}</span>
     <span class="time">${time.replace(' ', ' <small>')}</small></span>
     <span class="clock-city">${esc(city)}</span>
-    <span class="clock-detail">${detail}</span>
+    ${weather ? `<span>${weather.temp}° ${weather.text}</span>` : ''}
+    ${gap ? `<span>${gap}</span>` : ''}
   </button>`;
 }
 
 const clocksView = () => clockView(me) + clockView(them());
+
+// Redraws the clocks without losing keyboard focus.
+function paintClocks() {
+  const focused = $('#clocks').contains(document.activeElement) && document.activeElement.dataset.person;
+  paint('clocks');
+  if (focused) $(`#clocks [data-person="${focused}"]`).focus({ preventScroll: true });
+}
+
+const placeKey = (person) => String(placeOf(person));
+
+// Quietly keeps the weather current. If it can't, the clocks still work.
+async function refreshWeather() {
+  const places = new Map(['a', 'b'].map((p) => [placeKey(p), placeOf(p)]));
+  const readings = Object.fromEntries([...places.keys()].map((k) => [k, state.weather?.[k]]).filter(([, w]) => w));
+  const due = [...places].filter(([key, place]) => place && !isFresh(readings[key]));
+  if (!due.length) return;
+  const results = await Promise.allSettled(due.map(([, place]) => fetchWeather(place, TEMPERATURE_UNIT)));
+  const fetched = results.flatMap((r, i) => (r.status === 'fulfilled' ? [[due[i][0], r.value]] : []));
+  if (!fetched.length) return;
+  state.weather = { ...readings, ...state.weather, ...Object.fromEntries(fetched) };
+  save();
+  paintClocks();
+}
 
 function dayNote() {
   const mine = todayFor(me);
@@ -266,7 +307,8 @@ function render() {
     <section id="habits" class="card"></section>
     <section id="question" class="card"></section>
     <section id="sleep" class="card"></section>
-    <section id="calls" class="card"></section>`;
+    <section id="calls" class="card"></section>
+    <p class="credit">Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>`;
   paint(...Object.keys(SECTIONS));
   demo.innerHTML = `<span>Demo as</span>${['a', 'b'].map((p) => `<button data-do="view-as" data-person="${p}" class="${p}" aria-pressed="${p === me}">${esc(p === 'a' ? LABELS.me : LABELS.them)}</button>`).join('')}`;
   save();
@@ -294,11 +336,11 @@ function settingsSheet() {
   openSheet('Settings', `
     <fieldset class="segments"><legend>Appearance</legend>${['auto', 'light', 'dark'].map((t) => `<label><input type="radio" name="theme" value="${t}" ${t === theme ? 'checked' : ''}><span>${{ auto: 'Match phone', light: 'Light', dark: 'Dark' }[t]}</span></label>`).join('')}</fieldset>
     <ul class="menu">
-      ${[me, them()].map((p) => `<li><button data-do="zone" data-person="${p}"><span>${p === me ? 'Your time zone' : `${esc(LABELS.them)}’s time zone`}</span><span>${esc(zoneOf(p).city)}</span></button></li>`).join('')}
+      ${[me, them()].map((p) => `<li><button data-do="zone" data-person="${p}"><span>${p === me ? 'Your city' : `${esc(LABELS.them)}’s city`}</span><span>${esc(zoneOf(p).city)}</span></button></li>`).join('')}
       <li><button data-do="edit-habits"><span>Daily habits</span><span>${habits().length}</span></button></li>
       <li><button data-do="reset" class="danger"><span>Start over with sample data</span></button></li>
     </ul>
-    <p class="hint">Everything you enter stays on this phone for now.</p>`);
+    <p class="hint">Everything you enter stays on this phone for now. Your two cities are used to look up the weather.</p>`);
 }
 
 const allZones = (() => {
@@ -322,7 +364,7 @@ function zoneOptions(person, query = '') {
 }
 
 function zoneSheet(person) {
-  openSheet(person === me ? 'Your time zone' : `${esc(LABELS.them)}’s time zone`, `
+  openSheet(person === me ? 'Your city' : `${esc(LABELS.them)}’s city`, `
     <label class="sr" for="zone-search">Search cities</label>
     <input id="zone-search" type="search" placeholder="Search cities" autocomplete="off" data-person="${person}">
     <ul class="menu" id="zone-list">${zoneOptions(person)}</ul>`);
@@ -397,6 +439,7 @@ const ACTIONS = {
     state.zones = { a: zoneOf('a'), b: zoneOf('b'), [dataset.person]: { city: dataset.city, zone: dataset.zone } };
     render();
     sheet.close();
+    refreshWeather();
   },
   'edit-habits': habitsSheet,
   'add-habit': () => {
@@ -434,6 +477,7 @@ const ACTIONS = {
     state = { ...load(), theme };
     render();
     sheet.close();
+    refreshWeather();
   },
   close: () => sheet.close(),
 };
@@ -516,20 +560,20 @@ function tick() {
     if (day !== shown) { render(); return; }
     paint('note');
   }
-  // Leave the clocks alone while one has keyboard focus.
-  if (!$('#clocks').contains(document.activeElement)) paint('clocks');
+  paintClocks();
 }
 
 function scheduleTick() {
-  setTimeout(() => { tick(); scheduleTick(); }, 60000 - (Date.now() % 60000) + 50);
+  setTimeout(() => { tick(); if (!document.hidden) refreshWeather(); scheduleTick(); }, 60000 - (Date.now() % 60000) + 50);
 }
 
 state = load();
 applyTheme();
 darkQuery.addEventListener('change', applyTheme);
 render();
+refreshWeather();
 scheduleTick();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); refreshWeather(); } });
 document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhone show pressed states
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -86,7 +86,7 @@ h1 span { display: block; font-size: 17px; font-weight: 450; letter-spacing: 0; 
 
 /* Two skies, one for each person's hour */
 .clocks { display: grid; grid-template-columns: 1fr 1fr; border-radius: 26px; overflow: hidden; }
-.clock { display: grid; gap: 1px; padding: 16px 18px 18px; text-align: left; color: #fff; font-size: 15px; }
+.clock { display: grid; align-content: start; gap: 1px; padding: 16px 18px 18px; text-align: left; color: #fff; font-size: 15px; }
 .clock:focus-visible { outline-color: #fff; outline-offset: -6px; border-radius: 26px; }
 .clock-who { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 .clock-who svg { width: 20px; height: 20px; }
@@ -97,6 +97,12 @@ h1 span { display: block; font-size: 17px; font-weight: 450; letter-spacing: 0; 
 .day { background: linear-gradient(#2a62a3, #3a76b3); }
 .dusk { background: linear-gradient(#413a80, #a04c6b); }
 .night { background: linear-gradient(#1b1b40, #34336f); }
+.grey.day, .grey.dawn { background: linear-gradient(#4c5d74, #63738a); }
+.grey.dusk { background: linear-gradient(#45445f, #6d5a70); }
+.grey.night { background: linear-gradient(#23242f, #3f4153); }
+.clock + .clock { box-shadow: inset 1px 0 rgb(255 255 255 / .22); }
+.credit { text-align: center; font-size: 14px; color: var(--muted); }
+.credit a { color: inherit; display: inline-block; padding: 8px 0; }
 
 .card { background: var(--card); border-radius: 26px; padding: 20px 18px; }
 .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }

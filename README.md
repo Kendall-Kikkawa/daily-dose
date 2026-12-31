@@ -1,10 +1,10 @@
 # daily-dose
 Project for my partner and I to share and track our daily activities
 
-This is a clickable first version with made-up data. There is no sign-in, no syncing between phones and no Oura connection yet. Anything you enter stays on the phone you entered it on.
+This is a clickable first version with made-up data, apart from live weather. There is no sign-in, no syncing between phones and no Oura connection yet. Anything you enter stays on the phone you entered it on.
 
 ## Change the basics
-Habits, time zones, light or dark mode and calls can all be changed in the app. To change the starting habits, cities, daily questions or the day your week starts, edit `config.js`.
+Habits, cities, light or dark mode and calls can all be changed in the app. To change the starting habits, cities, daily questions or the day your week starts, edit `config.js`.
 
 ## How it decides things
 - **Showing up:** checking one habit or answering the question. The streak counts days you both did.
@@ -23,6 +23,7 @@ Then open http://localhost:8080. There is nothing to install or build. `npm test
 | --- | --- |
 | `config.js` | The easy-to-edit bits |
 | `sample-data.js` | Made-up activity, sleep and answers |
+| `weather.js` | Live weather from [Open-Meteo](https://open-meteo.com/) |
 | `logic.js` | Date, streak and total rules |
 | `app.js`, `styles.css` | The screen and its look |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Home Screen install and offline opening |
