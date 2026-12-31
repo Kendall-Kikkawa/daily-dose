@@ -71,6 +71,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 4px; }
 .app-name { color: var(--muted); font-size: 15px; font-weight: 550; }
 h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+h1 b { font-weight: inherit; font-variant-numeric: tabular-nums; }
 h1 span { display: block; font-size: 17px; font-weight: 450; letter-spacing: 0; color: var(--muted); margin-top: 4px; }
 .icon-button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); flex: none; }
 .icon-button:active { background: var(--empty); }

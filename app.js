@@ -108,8 +108,11 @@ function sky(hour) {
   return 'night';
 }
 
+const timeIn = (zone) => new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date());
+const gapMinutes = () => offsetMinutes(zoneOf(them()).zone) - offsetMinutes(zoneOf(me).zone);
+
 function gapText() {
-  const gap = offsetMinutes(zoneOf(them()).zone) - offsetMinutes(zoneOf(me).zone);
+  const gap = gapMinutes();
   if (!gap) return '';
   return `${formatMinutes(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`;
 }
@@ -119,7 +122,8 @@ function gapText() {
 function clockView(person) {
   const { city, zone } = zoneOf(person);
   const now = new Date();
-  const time = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(now);
+  const time = timeIn(zone);
+  const together = !gapMinutes(); // same time for both, so it's shown once, by the date
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(now));
   const phase = sky(hour);
   const reading = state.weather?.[placeKey(person)];
@@ -130,21 +134,23 @@ function clockView(person) {
   const grey = weather && !['clear', 'partly'].includes(weather.icon);
   const gap = person === me ? '' : gapText();
   return `<button class="clock ${phase} ${grey ? 'grey' : ''}" data-do="zone" data-person="${person}"
-      aria-label="${esc(`${label(person)}: ${time} in ${city}. ${weather ? `${weather.temp} degrees, ${weather.text}. ` : ''}${gap ? `${gap}. ` : ''}Change city`)}">
+      aria-label="${esc(`${label(person)}: ${together ? '' : `${time} in `}${city}. ${weather ? `${weather.temp} degrees, ${weather.text}. ` : ''}${gap ? `${gap}. ` : ''}Change city`)}">
     <span class="clock-who">${esc(label(person))}${skyIcon}</span>
-    <span class="time">${time.replace(' ', ' <small>')}</small></span>
+    ${together ? '' : `<span class="time">${time.replace(' ', ' <small>')}</small></span>`}
+    ${together && weather ? `<span class="time">${weather.temp}°</span>` : ''}
     <span class="clock-city">${esc(city)}</span>
-    ${weather ? `<span>${weather.temp}° ${weather.text}</span>` : ''}
+    ${weather ? `<span>${together ? '' : `${weather.temp}° `}${weather.text}</span>` : ''}
     ${gap ? `<span>${gap}</span>` : ''}
   </button>`;
 }
 
 const clocksView = () => clockView(me) + clockView(them());
+const nowView = () => (gapMinutes() ? '' : `, ${timeIn(zoneOf(me).zone)}`);
 
 // Redraws the clocks without losing keyboard focus.
 function paintClocks() {
   const focused = $('#clocks').contains(document.activeElement) && document.activeElement.dataset.person;
-  paint('clocks');
+  paint('clocks', 'now');
   if (focused) $(`#clocks [data-person="${focused}"]`).focus({ preventScroll: true });
 }
 
@@ -295,7 +301,7 @@ function callsView() {
       ${calls.length > RECENT_CALLS ? `<button class="link" data-do="all-calls">${showAllCalls ? 'Show fewer' : `Show all ${calls.length}`}</button>` : ''}</div>`;
 }
 
-const SECTIONS = { clocks: clocksView, note: dayNote, streak: streakView, habits: habitsView, question: questionView, sleep: sleepView, calls: callsView };
+const SECTIONS = { now: nowView, clocks: clocksView, note: dayNote, streak: streakView, habits: habitsView, question: questionView, sleep: sleepView, calls: callsView };
 
 const paint = (...names) => names.forEach((name) => { $(`#${name}`).innerHTML = SECTIONS[name](); });
 
@@ -303,7 +309,7 @@ function render() {
   pickDay();
   visitFromPartner();
   app.innerHTML = `
-    <header class="top"><div><p class="app-name">Daily Dose</p><h1>${formatDay(day, { weekday: 'long' })}<span>${formatDay(day, { month: 'long', day: 'numeric' })}</span></h1></div>
+    <header class="top"><div><p class="app-name">Daily Dose</p><h1>${formatDay(day, { weekday: 'long' })}<span>${formatDay(day, { month: 'long', day: 'numeric' })}<b id="now"></b></span></h1></div>
       <button class="icon-button" data-do="settings" aria-label="Settings">${ICONS.settings}</button></header>
     ${me === 'b' ? '<p class="note">You’re seeing your partner’s phone. “You” is them here.</p>' : ''}
     <section id="clocks" class="clocks" aria-label="Local times"></section>

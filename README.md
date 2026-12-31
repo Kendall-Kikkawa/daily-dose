@@ -9,6 +9,7 @@ Habits, cities, light or dark mode and calls can all be changed in the app. To c
 ## How it decides things
 - **Showing up:** checking one habit or answering the question. The streak counts days you both did.
 - **Missing a day:** one missed day is forgiven. Two in a row start a new streak.
+- **Same time zone:** the time shows once, next to the date. If your zones differ, each of you gets a clock.
 - **Different dates:** each person's day follows their own clock. If one of you is already on tomorrow, you can still go back and finish the day that's open for the other.
 
 ## Run it on a computer
